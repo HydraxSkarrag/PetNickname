@@ -136,8 +136,8 @@ local function Fix(fs)
     if not getUnit then return end
     local real, nick = RealAndNick(getUnit())
     if not nick then return end
-    local text = fs:GetText()
-    if not text or IsSecret(text) then return end
+    local ok, text = pcall(fs.GetText, fs)
+    if not ok or not text or IsSecret(text) then return end
     -- Already swapped? Only a question when the nickname contains the real
     -- name ("Coco" -> "Coco the Cat"). A nickname inside the real name
     -- ("Panda Cub" -> "Panda") is fine: the swapped text has no real name left.
@@ -151,9 +151,9 @@ local function HookFontString(fs, getUnit)
         hooked[fs] = getUnit
         return
     end
+    if not pcall(hooksecurefunc, fs, "SetText", Fix) then return end
+    pcall(hooksecurefunc, fs, "SetFormattedText", Fix)
     hooked[fs] = getUnit
-    hooksecurefunc(fs, "SetText", Fix)
-    hooksecurefunc(fs, "SetFormattedText", Fix)
     Fix(fs)
 end
 
@@ -176,6 +176,20 @@ local function UnitGetter(f)
     return function() return FrameUnit(f) end
 end
 
+-- The regions or children of a frame, or an empty list. The game's own aura
+-- buttons (on nameplates and unit frames) hold objects that are forbidden to
+-- addons: asking for them raises an error although the button itself is not
+-- forbidden. They never show a name, so they are skipped.
+local function ListOf(ok, ...)
+    if ok then return { ... } end
+    return {}
+end
+
+local function IsFontString(region)
+    local ok, kind = pcall(region.GetObjectType, region)
+    return ok and kind == "FontString"
+end
+
 -- Hooks all font strings below `frame`. A child that is a unit frame of its
 -- own (Target of Target inside the Target frame) brings its own unit.
 local function Collect(frame, getUnit, depth)
@@ -184,12 +198,12 @@ local function Collect(frame, getUnit, depth)
     if frame.IsForbidden and frame:IsForbidden() then return end
     if FrameUnit(frame) then getUnit = UnitGetter(frame) end
     if not getUnit then return end
-    for _, region in ipairs({ frame:GetRegions() }) do
-        if region.GetObjectType and region:GetObjectType() == "FontString" then
+    for _, region in ipairs(ListOf(pcall(frame.GetRegions, frame))) do
+        if IsFontString(region) then
             HookFontString(region, getUnit)
         end
     end
-    for _, child in ipairs({ frame:GetChildren() }) do
+    for _, child in ipairs(ListOf(pcall(frame.GetChildren, frame))) do
         Collect(child, getUnit, depth + 1)
     end
 end
@@ -237,10 +251,10 @@ local function RefreshAll(oldNick, oldReal)
         if IsMine(unit) then
             local real = RealAndNick(unit)
             if oldNick and real and real == oldReal then
-                local text = fs:GetText()
+                local okT, text = pcall(fs.GetText, fs)
                 -- Only text that shows the old nickname, not the real name that
                 -- contains it ("Panda Cub" must not become "Panda Cub Cub").
-                if text and not IsSecret(text) and string.find(text, oldNick, 1, true)
+                if okT and text and not IsSecret(text) and string.find(text, oldNick, 1, true)
                     and (not string.find(text, real, 1, true) or string.find(oldNick, real, 1, true)) then
                     local back = ReplacePlain(text, oldNick, real)
                     if back then SetTextSafe(fs, back) end

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Fixed: errors when your pet's nameplate appeared with buff or debuff icons on it. They could also keep the nickname from showing there.
+
 ## 1.3.0
 
 - Companions from the pet collection can have a nickname too: summon one and type `/petname <name>`. With a combat pet out as well, target the companion first.
